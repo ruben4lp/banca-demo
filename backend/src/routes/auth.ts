@@ -2,10 +2,14 @@ import { Router } from "express";
 import { z } from "zod";
 import argon2 from "argon2";
 import jwt from "jsonwebtoken";
+import { randomUUID } from "crypto";
 import { config } from "../config";
 import db from "../db";
 
 const router = Router();
+
+// Duración de la sesión en segundos
+const DURACION_SESION = 30 * 60;
 
 // Validación de los datos de registro
 const registroSchema = z.object({
@@ -125,22 +129,38 @@ router.post("/login", async (req, res) => {
       });
     }
 
-    // Generar token JWT
+    // Generar identificador único de sesión
+    const sesionId = randomUUID();
+
+    const ahora = Math.floor(Date.now() / 1000);
+    const expiraEn = ahora + DURACION_SESION;
+
+    // Generar token JWT vinculado a la sesión
     const token = jwt.sign(
-      { usuarioId: usuario.id },
+      {
+        usuarioId: usuario.id,
+        sesionId,
+        iat: ahora,
+        exp: expiraEn
+      },
       config.JWT_SECRET,
       {
-        algorithm: "HS256",
-        expiresIn: "30m"
+        algorithm: "HS256"
       }
     );
+
+    // Guardar sesión en la base de datos
+    db.prepare(`
+      INSERT INTO sesiones (id, usuario_id, expira_en)
+      VALUES (?, ?, ?)
+    `).run(sesionId, usuario.id, expiraEn);
 
     // Guardar el token en una cookie protegida
     res.cookie("token", token, {
       httpOnly: true,
       secure: config.NODE_ENV === "production",
       sameSite: "strict",
-      maxAge: 30 * 60 * 1000,
+      maxAge: DURACION_SESION * 1000,
       path: "/"
     });
 
@@ -163,7 +183,44 @@ router.post("/login", async (req, res) => {
 });
 
 // Ruta de cierre de sesión
-router.post("/logout", (_req, res) => {
+router.post("/logout", (req, res) => {
+  const token = req.cookies.token;
+
+  if (typeof token === "string") {
+    let payload: string | jwt.JwtPayload | undefined;
+
+    try {
+      payload = jwt.verify(token, config.JWT_SECRET, {
+        algorithms: ["HS256"]
+      });
+    } catch {
+      // Si el token no es válido, eliminamos la cookie igualmente
+    }
+
+    if (
+      typeof payload === "object" &&
+      typeof payload.sesionId === "string" &&
+      Number.isSafeInteger(payload.usuarioId)
+    ) {
+      try {
+        // Revocar la sesión en la base de datos
+        db.prepare(`
+          UPDATE sesiones
+          SET revocada = 1
+          WHERE id = ? AND usuario_id = ?
+        `).run(payload.sesionId, payload.usuarioId);
+
+      } catch (error) {
+        console.error("Error al revocar la sesión:", error);
+
+        return res.status(500).json({
+          error: "No se ha podido cerrar la sesión"
+        });
+      }
+    }
+  }
+
+  // Eliminar la cookie de autenticación
   res.clearCookie("token", {
     httpOnly: true,
     secure: config.NODE_ENV === "production",

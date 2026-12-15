@@ -3,9 +3,13 @@ import express from "express";
 import helmet from "helmet";
 import cookieParser from "cookie-parser";
 import { rateLimit } from "express-rate-limit";
+import { protegerCSRF } from "./middleware/seguridad";
 import db from "./db";
 import authRoutes from "./routes/auth";
 import perfilRoutes from "./routes/perfil";
+import cuentasRoutes from "./routes/cuentas";
+import transferenciasRoutes from "./routes/transferencias";
+import movimientosRoutes from "./routes/movimientos";
 
 const app = express();
 
@@ -13,6 +17,9 @@ const app = express();
 app.use(helmet());
 app.use(express.json({ limit: "10kb" }));
 app.use(cookieParser());
+
+// Protección contra CSRF
+app.use("/api", protegerCSRF);
 
 // Limitar peticiones de autenticación
 const authLimiter = rateLimit({
@@ -41,6 +48,9 @@ app.use("/api/auth", authLimiter, authRoutes);
 
 // Rutas privadas
 app.use("/api/perfil", perfilRoutes);
+app.use("/api/cuentas", cuentasRoutes);
+app.use("/api/transferencias", transferenciasRoutes);
+app.use("/api/movimientos", movimientosRoutes);
 
 // Iniciar servidor
 app.listen(config.PORT, () => {

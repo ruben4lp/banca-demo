@@ -44,4 +44,56 @@ db.exec(`
   );
 `);
 
+// Tabla de sesiones de autenticación
+db.exec(`
+  CREATE TABLE IF NOT EXISTS sesiones (
+    id TEXT PRIMARY KEY NOT NULL,
+    usuario_id INTEGER NOT NULL,
+    expira_en INTEGER NOT NULL,
+    revocada INTEGER NOT NULL DEFAULT 0
+      CHECK (revocada IN (0, 1)),
+    creado_en TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
+  );
+`);
+
+// Tabla de idempotencia
+db.exec(`
+  CREATE TABLE IF NOT EXISTS idempotencia (
+    usuario_id INTEGER NOT NULL,
+    clave TEXT NOT NULL,
+    huella TEXT NOT NULL,
+    transferencia_id INTEGER NOT NULL,
+    respuesta TEXT NOT NULL,
+    creado_en TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (usuario_id, clave),
+    FOREIGN KEY (usuario_id) REFERENCES usuarios(id),
+    FOREIGN KEY (transferencia_id) REFERENCES transferencias(id)
+  );
+`);
+
+// Restricción de una única cuenta por usuario
+db.exec(`
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_cuentas_usuario
+  ON cuentas(usuario_id);
+`);
+
+// Índices para optimizar las consultas de movimientos
+db.exec(`
+  CREATE INDEX IF NOT EXISTS idx_transferencias_origen
+  ON transferencias(cuenta_origen_id);
+
+  CREATE INDEX IF NOT EXISTS idx_transferencias_destino
+  ON transferencias(cuenta_destino_id);
+`);
+
+// Índices para las sesiones
+db.exec(`
+  CREATE INDEX IF NOT EXISTS idx_sesiones_usuario
+  ON sesiones(usuario_id);
+
+  CREATE INDEX IF NOT EXISTS idx_sesiones_expiracion
+  ON sesiones(expira_en);
+`);
+
 export default db;
