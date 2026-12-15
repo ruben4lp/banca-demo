@@ -1,12 +1,23 @@
 # Banca Demo
 
-Simulador de banca online desarrollado como proyecto
-full stack, con especial enfoque en la seguridad,
-la autenticación y la integridad de las operaciones
-financieras.
+Simulador de banca online desarrollado como proyecto personal
+full stack, con especial enfoque en la seguridad, la autenticación
+y la integridad de las operaciones financieras.
 
 Todos los datos, cuentas y saldos son ficticios.
-Este proyecto tiene fines exclusivamente educativos.
+Proyecto con fines exclusivamente educativos.
+
+## Demo online
+
+**[Acceder a Banca Demo](https://banca-demo.onrender.com)**
+
+Aplicación desplegada en Render.
+
+El servicio utiliza el plan gratuito, por lo que puede tardar
+en arrancar tras un periodo de inactividad. Los datos ficticios
+pueden perderse al reiniciar el servicio.
+
+Las pruebas funcionales de la versión online están pendientes.
 
 ## Funcionalidades
 
@@ -43,14 +54,16 @@ Este proyecto tiene fines exclusivamente educativos.
 - JSON Web Token (JWT)
 - Helmet
 - Express Rate Limit
+- CORS
 
-### Herramientas
+### Herramientas y despliegue
 
 - Visual Studio Code
 - Git
 - GitHub
 - PowerShell
 - cURL
+- Render
 
 ## Arquitectura
 
@@ -93,9 +106,9 @@ banca-demo/
 
 ### Protección de contraseñas
 
-Las contraseñas se almacenan mediante hashing con
-Argon2id. Nunca se guardan en texto plano ni se
-devuelven en las respuestas de la API.
+Las contraseñas se almacenan mediante hashing con Argon2id.
+Nunca se guardan en texto plano ni se devuelven en las
+respuestas de la API.
 
 ### Autenticación JWT
 
@@ -107,55 +120,53 @@ SameSite Strict y Secure en producción.
 
 ### Revocación de sesiones
 
-Las sesiones se registran en SQLite mediante
-identificadores únicos.
+Las sesiones se registran en SQLite mediante identificadores
+únicos.
 
 Al cerrar sesión, el servidor invalida la sesión,
-impidiendo reutilizar el token aunque todavía
-no haya caducado.
+impidiendo reutilizar el token aunque todavía no haya caducado.
 
 ### Protección CSRF
 
-Las operaciones que modifican datos requieren
-una cabecera personalizada.
+Las operaciones que modifican datos requieren una cabecera
+personalizada.
 
-También se comprueba Sec-Fetch-Site para rechazar
-peticiones procedentes de sitios externos.
+También se comprueba Sec-Fetch-Site para rechazar peticiones
+procedentes de sitios externos.
 
-Esta protección se complementa con las cookies
-SameSite y una configuración restrictiva de CORS.
+Esta protección se complementa con las cookies SameSite
+y una configuración restrictiva de CORS.
 
 ### Prevención de inyecciones SQL
 
-Todas las consultas que reciben datos externos
-utilizan parámetros preparados.
+Las consultas que reciben datos externos utilizan
+parámetros preparados.
 
 ### Control de acceso
 
-El identificador del usuario se obtiene del token
-verificado, no de los datos enviados por el cliente.
+El identificador del usuario se obtiene del token verificado,
+no de los datos enviados por el cliente.
 
 Cada usuario únicamente puede consultar su cuenta,
 su perfil y las transferencias en las que participa.
 
 ### Rate limiting
 
-Se limitan las peticiones de autenticación a 20
-por dirección IP cada 15 minutos para reducir
-el riesgo de ataques de fuerza bruta.
+Se limitan las peticiones de autenticación a 20 por dirección
+IP cada 15 minutos para reducir el riesgo de ataques
+de fuerza bruta.
 
 ### Validación de datos
 
-Zod permite validar los datos recibidos por el
-servidor antes de procesar las operaciones.
+Zod permite validar los datos recibidos por el servidor
+antes de procesar las operaciones.
 
 ### Seguridad HTTP
 
 Helmet configura cabeceras de seguridad HTTP.
 
-Las respuestas de la API incluyen Cache-Control:
-no-store para evitar almacenar información bancaria
-en la caché del navegador.
+Las respuestas de la API incluyen Cache-Control: no-store
+para evitar almacenar información bancaria en la caché.
 
 Las claves privadas se gestionan mediante variables
 de entorno excluidas del repositorio Git.
@@ -164,14 +175,13 @@ de entorno excluidas del repositorio Git.
 
 ### Gestión monetaria
 
-Los importes se almacenan como números enteros
-en céntimos para evitar errores de precisión
-en las operaciones monetarias.
+Los importes se almacenan como números enteros en céntimos
+para evitar errores de precisión en las operaciones monetarias.
 
 ### Transacciones atómicas
 
-Las transferencias utilizan transacciones SQLite
-para agrupar las siguientes operaciones:
+Las transferencias utilizan transacciones SQLite para agrupar
+las siguientes operaciones:
 
 1. Comprobación del saldo disponible.
 2. Descuento del importe en la cuenta de origen.
@@ -190,18 +200,21 @@ Este diseño aplica los principios ACID:
 
 ### Idempotencia
 
-Cada transferencia requiere una clave UUID
-mediante la cabecera Idempotency-Key.
+Cada transferencia requiere una clave UUID mediante
+la cabecera Idempotency-Key.
 
 El servidor almacena la clave y una huella SHA-256
 de los datos de la operación.
 
-Si se repite una petición con la misma clave
-y los mismos datos, se devuelve el resultado
-original sin volver a descontar dinero.
+Si se repite una petición con la misma clave y los mismos
+datos, se devuelve el resultado original sin volver
+a descontar dinero.
 
 Si se reutiliza la clave con datos diferentes,
 la operación se rechaza.
+
+El frontend reutiliza la clave durante los reintentos
+de una misma operación mientras el formulario permanece abierto.
 
 ### Restricciones de negocio
 
@@ -224,8 +237,20 @@ SQLite almacena cinco tablas principales:
 | sesiones       | Control y revocación de sesiones     |
 | idempotencia   | Prevención de operaciones duplicadas |
 
-Se utilizan claves foráneas, restricciones de
-unicidad, índices y modo WAL.
+Se utilizan claves foráneas, restricciones de unicidad,
+índices y modo WAL.
+
+### Modelo de datos
+
+```mermaid
+erDiagram
+    USUARIOS ||--o| CUENTAS : posee
+    USUARIOS ||--o{ SESIONES : inicia
+    CUENTAS ||--o{ TRANSFERENCIAS : envia
+    CUENTAS ||--o{ TRANSFERENCIAS : recibe
+    USUARIOS ||--o{ IDEMPOTENCIA : genera
+    TRANSFERENCIAS ||--o| IDEMPOTENCIA : registra
+```
 
 ## API REST
 
@@ -243,13 +268,13 @@ unicidad, índices y modo WAL.
 
 ## Pruebas realizadas
 
-Se han realizado pruebas manuales mediante
+Se han realizado pruebas manuales en local mediante
 PowerShell, cURL y el navegador.
 
 - [x] Registro de usuarios.
 - [x] Inicio de sesión correcto.
 - [x] Rechazo de contraseñas incorrectas.
-- [x] Almacenamiento seguro de contraseñas.
+- [x] Comprobación del hash de contraseñas.
 - [x] Bloqueo de rutas sin autenticación.
 - [x] Cierre de sesión.
 - [x] Revocación de tokens copiados.
@@ -266,8 +291,13 @@ PowerShell, cURL y el navegador.
 - [x] Verificación de la integridad de los saldos.
 - [x] Registro y transferencias desde el frontend.
 - [x] Compilación del frontend y backend.
+- [x] Despliegue en Render.
+- [ ] Pruebas funcionales finales de la versión online.
 
 ## Instalación local
+
+Requisitos: Node.js 22.22.0 o una versión compatible,
+npm y Git.
 
 ### 1. Clonar el repositorio
 
@@ -312,6 +342,7 @@ npm run dev
 Desde otra terminal, entrar en la carpeta frontend:
 
 ```bash
+cd frontend
 npm install
 npm run dev
 ```
@@ -320,13 +351,46 @@ Acceder a:
 
 http://localhost:5173
 
-## Despliegue
+## Despliegue en Render
 
-El proyecto está preparado para desplegarse en Render
-mediante un único servicio web.
+El proyecto está desplegado mediante un único servicio web.
 
 Express sirve el frontend compilado y la API REST
 desde el mismo origen en producción.
+
+### Build Command
+
+```bash
+npm ci --include=dev --prefix frontend && npm run build --prefix frontend && npm ci --include=dev --prefix backend && npm run build --prefix backend
+```
+
+### Start Command
+
+```bash
+cd backend && npm start
+```
+
+### Variables de entorno
+
+- NODE_ENV: production
+- JWT_SECRET: clave hexadecimal segura de 128 caracteres
+- DB_PATH: datos.db
+- NODE_VERSION: 22.22.0
+
+Las claves privadas no se publican en GitHub.
+
+## Problemas resueltos durante el desarrollo
+
+- Comunicación entre React y Express mediante CORS.
+- Gestión de cookies de autenticación.
+- Revocación de sesiones desde el servidor.
+- Prevención de transferencias duplicadas.
+- Control de acceso a los movimientos bancarios.
+- Actualización de datos mediante recarga de la página.
+- Configuración de la API mediante rutas relativas.
+- Integración del frontend y backend en un único servicio.
+- Adaptación de las variables de entorno para Render.
+- Corrección del formato de la clave JWT en producción.
 
 ## Limitaciones y futuras mejoras
 
@@ -338,15 +402,16 @@ desde el mismo origen en producción.
 - Limpieza periódica de sesiones caducadas.
 - Persistencia de claves pendientes de idempotencia
   tras recargar el navegador.
+- Actualización del panel sin recargar la página completa.
 - Auditoría de seguridad más exhaustiva.
 
-Este simulador no está diseñado para gestionar
-dinero real ni información bancaria personal.
+Este simulador no está diseñado para gestionar dinero real
+ni información bancaria personal.
 
 ## Autor
 
 Rubén
 
-Proyecto personal de portfolio orientado al
-desarrollo full stack, la seguridad de aplicaciones
-web y la gestión de bases de datos.
+Proyecto personal de portfolio orientado al desarrollo
+full stack, la seguridad de aplicaciones web y la gestión
+de bases de datos.
