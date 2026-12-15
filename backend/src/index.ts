@@ -2,6 +2,8 @@ import { config } from "./config";
 import express from "express";
 import helmet from "helmet";
 import cookieParser from "cookie-parser";
+import cors from "cors";
+import path from "path";
 import { rateLimit } from "express-rate-limit";
 import { protegerCSRF } from "./middleware/seguridad";
 import db from "./db";
@@ -12,6 +14,35 @@ import transferenciasRoutes from "./routes/transferencias";
 import movimientosRoutes from "./routes/movimientos";
 
 const app = express();
+
+const produccion = config.NODE_ENV === "production";
+
+// Configuración del proxy de Render
+if (produccion) {
+  app.set("trust proxy", 1);
+}
+
+// Desactivar caché para la API
+app.set("etag", false);
+
+app.use("/api", (_req, res, next) => {
+  res.setHeader("Cache-Control", "no-store");
+  next();
+});
+
+// Configuración CORS en desarrollo
+if (!produccion) {
+  app.use(cors({
+    origin: "http://localhost:5173",
+    credentials: true,
+    methods: ["GET", "POST", "OPTIONS"],
+    allowedHeaders: [
+      "Content-Type",
+      "X-Banca-Demo",
+      "Idempotency-Key"
+    ]
+  }));
+}
 
 // Configuración de seguridad
 app.use(helmet());
@@ -32,7 +63,7 @@ const authLimiter = rateLimit({
   }
 });
 
-// Ruta de comprobación del servidor
+// Comprobar el estado del servidor
 app.get("/api/health", (_req, res) => {
   db.prepare("SELECT 1").get();
 
@@ -52,8 +83,29 @@ app.use("/api/cuentas", cuentasRoutes);
 app.use("/api/transferencias", transferenciasRoutes);
 app.use("/api/movimientos", movimientosRoutes);
 
+// Gestionar rutas de API inexistentes
+app.use("/api", (_req, res) => {
+  res.status(404).json({
+    error: "Ruta no encontrada"
+  });
+});
+
+// Servir el frontend en producción
+if (produccion) {
+  const frontendPath = path.resolve(
+    __dirname,
+    "../../frontend/dist"
+  );
+
+  app.use(express.static(frontendPath));
+
+  app.get("/{*ruta}", (_req, res) => {
+    res.sendFile(path.join(frontendPath, "index.html"));
+  });
+}
+
 // Iniciar servidor
-app.listen(config.PORT, () => {
+app.listen(config.PORT, "0.0.0.0", () => {
   console.log(`Servidor funcionando en http://localhost:${config.PORT}`);
   console.log(`Entorno: ${config.NODE_ENV}`);
 });

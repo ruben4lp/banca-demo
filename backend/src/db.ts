@@ -1,6 +1,10 @@
 import Database from "better-sqlite3";
+import dotenv from "dotenv";
 
-const db = new Database("datos.db");
+dotenv.config();
+
+// Ubicación de la base de datos
+const db = new Database(process.env.DB_PATH || "datos.db");
 
 db.pragma("journal_mode = WAL");
 db.pragma("foreign_keys = ON");
@@ -29,7 +33,7 @@ db.exec(`
   );
 `);
 
-// Tabla de transferencias bancarias
+// Tabla de transferencias
 db.exec(`
   CREATE TABLE IF NOT EXISTS transferencias (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -44,7 +48,7 @@ db.exec(`
   );
 `);
 
-// Tabla de sesiones de autenticación
+// Tabla de sesiones
 db.exec(`
   CREATE TABLE IF NOT EXISTS sesiones (
     id TEXT PRIMARY KEY NOT NULL,
@@ -72,13 +76,13 @@ db.exec(`
   );
 `);
 
-// Restricción de una única cuenta por usuario
+// Una única cuenta por usuario
 db.exec(`
   CREATE UNIQUE INDEX IF NOT EXISTS idx_cuentas_usuario
   ON cuentas(usuario_id);
 `);
 
-// Índices para optimizar las consultas de movimientos
+// Índices de transferencias
 db.exec(`
   CREATE INDEX IF NOT EXISTS idx_transferencias_origen
   ON transferencias(cuenta_origen_id);
@@ -87,7 +91,7 @@ db.exec(`
   ON transferencias(cuenta_destino_id);
 `);
 
-// Índices para las sesiones
+// Índices de sesiones
 db.exec(`
   CREATE INDEX IF NOT EXISTS idx_sesiones_usuario
   ON sesiones(usuario_id);
