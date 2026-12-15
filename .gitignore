@@ -1,0 +1,6 @@
+node_modules/
+.env
+dist/
+datos.db
+datos.db-shm
+datos.db-wal
